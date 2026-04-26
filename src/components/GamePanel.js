@@ -1,6 +1,15 @@
 import React from 'react';
 
-function GamePanel({ opponent, captured, moveHistory, onNewGame, onAnalyze, gameOver }) {
+function GamePanel({ opponent, captured, moveHistory, onNewGame, gameOver }) {
+  const formatTime = (ms) => {
+    if (ms < 1000) return '<1s';
+    const seconds = Math.floor(ms / 1000);
+    if (seconds < 60) return `${seconds}s`;
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+  };
+
   const renderAvatar = (player, size = 'sm') => {
     if (!player) return '';
     const cls = size === 'lg' ? 'opp-avatar-lg' : 'vs-avatar';
@@ -55,13 +64,6 @@ function GamePanel({ opponent, captured, moveHistory, onNewGame, onAnalyze, game
           </div>
         </div>
 
-        <button 
-          className={`btn ${gameOver ? 'btn-gold' : ''}`} 
-          onClick={onAnalyze}
-          style={{display: gameOver ? '' : 'none'}}
-        >
-          🔍 Анализ партии от гроссмейстера
-        </button>
         <button className="btn" onClick={onNewGame}>
           ↺ Новая партия
         </button>
@@ -80,9 +82,22 @@ function GamePanel({ opponent, captured, moveHistory, onNewGame, onAnalyze, game
               moveHistory.map((move, i) => (
                 <React.Fragment key={i}>
                   <div className="move-item">
-                    <span className="move-num">{i + 1}.</span>{move.white || ''}
+                    <span className="move-num">{i + 1}.</span>
+                    <span className="move-text">{move.white || ''}</span>
+                    {move.time && (
+                      <span className="move-time">
+                        {formatTime(move.time)}
+                      </span>
+                    )}
                   </div>
-                  <div className="move-item">{move.black || ''}</div>
+                  <div className="move-item">
+                    <span className="move-text">{move.black || ''}</span>
+                    {move.blackTime && (
+                      <span className="move-time">
+                        {formatTime(move.blackTime)}
+                      </span>
+                    )}
+                  </div>
                 </React.Fragment>
               ))
             )}

@@ -1,7 +1,37 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 
 // ── KAZAKH GRANDMASTERS ─────────────────────────────────────────────────────
+
 export const PLAYERS = [
+  {
+    id: 'toktogulov',
+    name: 'Алияр Токтогулов (это я)',
+    title: 'Обучающий режим',
+    rating: 0,
+    emoji: '🎓',
+    color: '#9B59B6',
+    depth: 0,
+    quote: 'Добро пожаловать в мир шахмат! Я научу тебя играть.',
+    style: 'Интерактивное обучение правилам и ходам фигур',
+    bio: 'Твой персональный тренер по шахматам',
+    openings: [],
+    photo: null,
+    isTutorial: true,
+  },
+  {
+    id: 'nurman',
+    name: 'Алуа Нурман',
+    title: 'Гроссмейстер',
+    rating: 2450,
+    emoji: '♕',
+    color: '#E91E63',
+    depth: 2,
+    quote: 'Каждая партия — это новая возможность.',
+    style: 'Атакующий стиль, любит жертвы и тактические удары',
+    bio: 'Известна партией против Магнуса Карлсена, чемпионка Казахстана',
+    openings: ['e4', 'd4'],
+    photo: null,
+  },
   {
     id: 'saduakassova',
     name: 'Динара Садуакасова',
@@ -14,7 +44,7 @@ export const PLAYERS = [
     style: 'Агрессивный атакующий стиль с быстрым развитием фигур',
     bio: 'Чемпионка Казахстана, участница Олимпиад',
     openings: ['e4', 'd4'],
-    photo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8e/Dinara_Saduakassova_2018.jpg/240px-Dinara_Saduakassova_2018.jpg',
+    photo: null, // AI generated avatar
   },
   {
     id: 'abdumalik',
@@ -28,7 +58,7 @@ export const PLAYERS = [
     style: 'Позиционная игра, глубокий эндшпиль, точный расчёт',
     bio: 'Многократная чемпионка Азии, топ-50 мира',
     openings: ['d4', 'c4'],
-    photo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/57/Zhansaya_Abdumalik_2019.jpg/240px-Zhansaya_Abdumalik_2019.jpg',
+    photo: null, // AI generated avatar
   },
   {
     id: 'badalyan',
@@ -56,7 +86,7 @@ export const PLAYERS = [
     style: 'Универсальный стиль, сильный дебют, точная техника',
     bio: 'Играл за Казахстан на Олимпиадах, экс-чемпион Украины',
     openings: ['e4', 'd4', 'c4'],
-    photo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/Anton_Korobov_2012.jpg/240px-Anton_Korobov_2012.jpg',
+    photo: null, // AI generated avatar
   },
 ];
 
@@ -82,7 +112,7 @@ function isWhite(p) { return p && p === p.toUpperCase(); }
 function isBlack(p) { return p && p === p.toLowerCase(); }
 function inBounds(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
 function opp(color) { return color === 'white' ? 'black' : 'white'; }
-function cloneBoard(b) { return b.map(r => [...r]); }
+export function cloneBoard(b) { return b.map(r => [...r]); }
 
 // ── MOVE GENERATION ──────────────────────────────────────────────────────────
 function rawMoves(board, r, c, state) {
@@ -151,13 +181,15 @@ function rawMoves(board, r, c, state) {
   return moves;
 }
 
-function isKingInCheck(board, color) {
+export function isKingInCheck(board, color) {
   const kp = color === 'white' ? 'K' : 'k';
   let kr = -1, kc = -1;
-  for (let r = 0; r < 8; r++)
-    for (let c = 0; c < 8; c++)
-      if (board[r][c] === kp) { kr = r; kc = c; }
-  if (kr < 0) return false;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board[r][c] === kp) { kr = r; kc = c; break; }
+    }
+    if (kr !== -1) break;
+  }
   for (let r = 0; r < 8; r++)
     for (let c = 0; c < 8; c++) {
       const p = board[r][c];
@@ -249,38 +281,168 @@ function toAlgebraic(p, r, c, nr, nc, capture) {
 }
 
 // ── SIMPLE AI (minimax + alpha-beta) ─────────────────────────────────────────
-const PIECE_VALUES = { p:100, n:320, b:330, r:500, q:900, k:20000 };
-
-function evalBoard(board) {
+const evaluateBoard = (board, color) => {
   let score = 0;
-  for (let r = 0; r < 8; r++)
+  const pieceValues = { p:1, n:3, b:3, r:5, q:9, k:100 };
+  const isMyPiece = (p) => (p === p.toUpperCase()) === (color === 'white');
+  
+  for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const p = board[r][c];
       if (!p) continue;
-      const v = PIECE_VALUES[p.toLowerCase()] || 0;
-      score += isWhite(p) ? -v : v;
+      const mult = isMyPiece(p) ? 1 : -1;
+      score += mult * pieceValues[p.toLowerCase()];
     }
+  }
+  
+  // Бонус за контроль центра
+  const centerSquares = [[3,3], [3,4], [4,3], [4,4]];
+  for (const [cr, cc] of centerSquares) {
+    const p = board[cr][cc];
+    if (p && isMyPiece(p)) score += 0.5;
+  }
+  
+  // Бонус за развитие фигур
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = board[r][c];
+      if (!p || !isMyPiece(p)) continue;
+      
+      // Конь и слон на задних линиях - штраф
+      if ((p.toLowerCase() === 'n' || p.toLowerCase() === 'b') && 
+          ((color === 'white' && r > 5) || (color === 'black' && r < 2))) {
+        score -= 0.3;
+      }
+      
+      // Пешки продвинуты - бонус
+      if (p.toLowerCase() === 'p') {
+        const advance = color === 'white' ? (7 - r) : r;
+        if (advance > 2) score += 0.2 * advance;
+      }
+    }
+  }
+  
+  // Бонус за безопасность короля
+  const kingPos = findKing(board, color);
+  if (kingPos) {
+    const [kr, kc] = kingPos;
+    // Король в центре - безопаснее
+    if (kr >= 2 && kr <= 5 && kc >= 2 && kc <= 5) score += 0.5;
+    
+    // Проверяем защищён ли король
+    let defenders = 0;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = kr + dr;
+        const nc = kc + dc;
+        if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+          const defender = board[nr][nc];
+          if (defender && isMyPiece(defender)) defenders++;
+        }
+      }
+    }
+    if (defenders >= 2) score += 0.3;
+  }
+  
   return score;
-}
+};
 
-function minimax(board, state, depth, alpha, beta, maximizing) {
-  if (depth === 0) return evalBoard(board);
+const findKing = (board, color) => {
+  const kingPiece = color === 'white' ? 'K' : 'k';
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board[r][c] === kingPiece) return [r, c];
+    }
+  }
+  return null;
+};
+
+const minimax = (board, state, depth, alpha, beta, maximizing) => {
+  if (depth === 0) return evaluateBoard(board, maximizing ? 'black' : 'white');
   const color = maximizing ? 'black' : 'white';
   let best = maximizing ? -Infinity : Infinity;
-  for (let r = 0; r < 8; r++)
+  
+  // Сортируем ходы по приоритету: взятия, шахи, центральные ходы
+  const moves = [];
+  for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const p = board[r][c];
       if (!p || (isWhite(p) ? 'white' : 'black') !== color) continue;
       for (const [nr, nc] of getLegalMoves(board, r, c, state)) {
         const { board: nb, state: ns } = applyMove(board, state, r, c, nr, nc);
-        const score = minimax(nb, ns, depth - 1, alpha, beta, !maximizing);
-        if (maximizing) { best = Math.max(best, score); alpha = Math.max(alpha, score); }
-        else            { best = Math.min(best, score); beta  = Math.min(beta,  score); }
-        if (beta <= alpha) return best;
+        const moveScore = evaluateMoveAggression(board, r, c, nr, nc, color);
+        moves.push({ r, c, nr, nc, board: nb, state: ns, moveScore });
       }
     }
+  }
+  
+  // Сортируем ходы по агрессивности (сначала лучшие)
+  moves.sort((a, b) => b.moveScore - a.moveScore);
+  
+  for (const move of moves) {
+    const score = minimax(move.board, move.state, depth - 1, alpha, beta, !maximizing);
+    if (maximizing) { 
+      best = Math.max(best, score); 
+      alpha = Math.max(alpha, score); 
+    } else { 
+      best = Math.min(best, score); 
+      beta = Math.min(beta, score); 
+    }
+    if (beta <= alpha) break;
+  }
   return best;
-}
+};
+
+const evaluateMoveAggression = (board, r, c, nr, nc, color) => {
+  let score = 0;
+  const piece = board[r][c];
+  const targetPiece = board[nr][nc];
+  const pieceValues = { p:1, n:3, b:3, r:5, q:9, k:100 };
+  
+  // Взятие - высокий приоритет
+  if (targetPiece) {
+    score += pieceValues[targetPiece.toLowerCase()] * 20;
+  }
+  
+  // Ход в центр - бонус
+  if ((nr >= 3 && nr <= 4) && (nc >= 3 && nc <= 4)) {
+    score += 5;
+  }
+  
+  // Проверяем создаёт ли ход шах
+  const testBoard = cloneBoard(board);
+  testBoard[nr][nc] = testBoard[r][c];
+  testBoard[r][c] = null;
+  const enemyColor = color === 'white' ? 'black' : 'white';
+  if (isKingInCheck(testBoard, enemyColor)) {
+    score += 15; // Шах очень ценен
+  }
+  
+  // Развитие фигур
+  if ((piece.toLowerCase() === 'n' || piece.toLowerCase() === 'b') && 
+      ((color === 'white' && r === 7) || (color === 'black' && r === 0))) {
+    score += 3;
+  }
+  
+  // Атака на фигуры противника
+  for (let tr = 0; tr < 8; tr++) {
+    for (let tc = 0; tc < 8; tc++) {
+      const enemyPiece = testBoard[tr][tc];
+      if (enemyPiece && (isWhite(enemyPiece) ? 'black' : 'white') === color) {
+        // Проверяем атакует ли наша фигура вражескую
+        const enemyMoves = getLegalMoves(testBoard, tr, tc, { castling: {}, enPassant: null });
+        for (const [er, ec] of enemyMoves) {
+          if (er === nr && ec === nc) {
+            score += pieceValues[enemyPiece.toLowerCase()] * 2;
+          }
+        }
+      }
+    }
+  }
+  
+  return score;
+};
 
 function getBestMove(board, state, depth) {
   let best = null, bestScore = -Infinity;
@@ -295,6 +457,24 @@ function getBestMove(board, state, depth) {
         if (score + jitter > bestScore) { bestScore = score + jitter; best = { r, c, nr, nc }; }
       }
     }
+  return best;
+}
+
+function getAiMove(board, state, depth) {
+  let best = null;
+  let bestScore = -Infinity;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = board[r][c];
+      if (!p || !isBlack(p)) continue;
+      for (const [nr, nc] of getLegalMoves(board, r, c, state)) {
+        const { board: nb, state: ns } = applyMove(board, state, r, c, nr, nc);
+        const score = minimax(nb, ns, depth - 1, -Infinity, Infinity, false);
+        const jitter = (Math.random() - 0.5) * 15;
+        if (score + jitter > bestScore) { bestScore = score + jitter; best = { r, c, nr, nc }; }
+      }
+    }
+  }
   return best;
 }
 
@@ -323,10 +503,30 @@ export function useChess() {
   const [turn, setTurn] = useState('white');
   const [gameState, setGameState] = useState({ castling: { wK:true, wQ:true, bK:true, bQ:true }, enPassant: null });
   const [moveHistory, setMoveHistory] = useState([]);
+  const [moveTimer, setMoveTimer] = useState(0);
   const [lastMove, setLastMove] = useState(null);
   const [gameOver, setGameOver] = useState(null);
   const [aiThinking, setAiThinking] = useState(false);
   const [captured, setCaptured] = useState({ white: [], black: [] });
+  const [gameStartTime, setGameStartTime] = useState(null);
+  const [moveTimes, setMoveTimes] = useState([]);
+  const [savedGames, setSavedGames] = useState(() => {
+    const saved = localStorage.getItem('kazchess_saved_games');
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  // Таймер хода игрока
+  useEffect(() => {
+    let interval;
+    if (turn === 'white' && !gameOver && opponent) {
+      interval = setInterval(() => {
+        setMoveTimer(prev => prev + 1);
+      }, 1000);
+    } else {
+      setMoveTimer(0);
+    }
+    return () => clearInterval(interval);
+  }, [turn, gameOver, opponent]);
 
   const startGame = useCallback((opp) => {
     setOpponent(opp);
@@ -340,6 +540,8 @@ export function useChess() {
     setGameOver(null);
     setCaptured({ white: [], black: [] });
     setAiThinking(false);
+    setGameStartTime(Date.now());
+    setMoveTimes([]);
   }, []);
 
   const handleSquareClick = useCallback((r, c) => {
@@ -364,10 +566,13 @@ export function useChess() {
         setCaptured(newCaptured);
 
         const over = checkGameOver(nb, 'black', ns);
-        setMoveHistory(prev => [...prev, { white: notation }]);
+        const moveTime = Date.now() - (moveTimes[moveTimes.length - 1] || gameStartTime);
+        setMoveTimes(prev => [...prev, Date.now()]);
+        setMoveHistory(prev => [...prev, { white: notation, time: moveTime }]);
         
         if (over) {
           setGameOver(over);
+          saveGame(over);
           return;
         }
 
@@ -405,10 +610,25 @@ export function useChess() {
             }
           });
 
+          const moveTime2 = Date.now() - (moveTimes[moveTimes.length - 1] || gameStartTime);
+          setMoveTimes(prev => [...prev, Date.now()]);
+          
+          setMoveHistory(prev => {
+            const last = prev[prev.length - 1];
+            if (last && !last.black) {
+              const updated = [...prev];
+              updated[updated.length - 1] = { ...last, black: notation, blackTime: moveTime2 };
+              return updated;
+            } else {
+              return [...prev, { black: notation, blackTime: moveTime2 }];
+            }
+          });
+
           const over2 = checkGameOver(nb2, 'white', ns2);
           if (over2) {
             setGameOver(over2);
             setAiThinking(false);
+            saveGame(over2);
             return;
           }
 
@@ -426,7 +646,28 @@ export function useChess() {
       setSelected(null);
       setLegalMoves([]);
     }
-  }, [board, selected, legalMoves, turn, aiThinking, gameOver, gameState, captured, opponent]);
+  }, [board, selected, legalMoves, turn, aiThinking, gameOver, gameState, captured, opponent, gameStartTime, moveTimes]);
+
+  const saveGame = useCallback((result) => {
+    if (!opponent || !gameStartTime) return;
+    
+    const gameData = {
+      id: Date.now(),
+      opponent: opponent.name,
+      opponentId: opponent.id,
+      result: result.type === 'checkmate' ? (result.winner === 'white' ? 'win' : 'loss') : 'draw',
+      startTime: gameStartTime,
+      endTime: Date.now(),
+      duration: Date.now() - gameStartTime,
+      moves: moveHistory,
+      captured: captured,
+      date: new Date().toISOString()
+    };
+    
+    const updatedGames = [gameData, ...savedGames].slice(0, 50); // Храним последние 50 игр
+    setSavedGames(updatedGames);
+    localStorage.setItem('kazchess_saved_games', JSON.stringify(updatedGames));
+  }, [opponent, gameStartTime, moveHistory, captured, savedGames]);
 
   return {
     opponent,
@@ -438,9 +679,14 @@ export function useChess() {
     moveHistory,
     lastMove,
     gameOver,
+    moveTimer,
     aiThinking,
     captured,
+    gameStartTime,
+    moveTimes,
+    savedGames,
     startGame,
     handleSquareClick,
+    saveGame,
   };
 }

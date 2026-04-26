@@ -16,7 +16,10 @@ function ChessBoard({ board, selected, legalMoves, lastMove, onSquareClick }) {
       (lastMove[0][0] === r && lastMove[0][1] === c) ||
       (lastMove[1][0] === r && lastMove[1][1] === c)
     );
-
+    
+    const pieceSymbol = piece ? PIECE_SYMBOLS[piece] : '';
+    const pieceColor = isWhite(piece) ? 'piece-white' : 'piece-black';
+    
     let squareClass = `square ${light ? 'light' : 'dark'}`;
     if (isSel) squareClass += ' selected';
     else if (isLM) squareClass += ' last-move';

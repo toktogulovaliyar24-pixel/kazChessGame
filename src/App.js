@@ -1,31 +1,60 @@
-import React, { useState } from 'react';
+import React from 'react';
 import PlayerSelect from './components/PlayerSelect';
 import ChessBoard from './components/ChessBoard';
 import GamePanel from './components/GamePanel';
-import AnalysisModal from './components/AnalysisModal';
+import GameResult from './components/GameResult';
+import HintSystem from './components/HintSystem';
+import OpponentComments from './components/OpponentComments';
+import SoundManager from './components/SoundManager';
+import TutorialMode from './components/TutorialMode';
+import AppThemeSelector from './components/AppThemeSelector';
 import { useChess } from './hooks/useChess';
 
 function App() {
-  const [showAnalysis, setShowAnalysis] = useState(false);
   const chess = useChess();
+  const [showTutorial, setShowTutorial] = React.useState(false);
+  const [showThemeSelector, setShowThemeSelector] = React.useState(true);
+  const [selectedTheme, setSelectedTheme] = React.useState('dark');
+
+  const formatTime = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  const handleThemeChange = (theme) => {
+    setSelectedTheme(theme);
+  };
+
+  const handleThemeNext = () => {
+    setShowThemeSelector(false);
+  };
 
   const handleSelectPlayer = (player) => {
-    chess.startGame(player);
+    if (player.isTutorial) {
+      setShowTutorial(true);
+    } else {
+      chess.startGame(player);
+    }
+  };
+
+  const handleTutorialComplete = () => {
+    setShowTutorial(false);
   };
 
   const handleNewGame = () => {
-    if (showAnalysis) {
-      setShowAnalysis(false);
-    }
     chess.startGame(chess.opponent);
   };
 
-  const handleAnalyze = () => {
-    setShowAnalysis(true);
+  const handleSelectOpponent = () => {
+    chess.startGame(null);
   };
 
-  const handleCloseAnalysis = () => {
-    setShowAnalysis(false);
+  const getGameDuration = () => {
+    if (!chess.gameStartTime) return 0;
+    return chess.gameOver ? 
+      (Date.now() - chess.gameStartTime) : 
+      (Date.now() - chess.gameStartTime);
   };
 
   const renderAvatar = (player, size = 'sm') => {
@@ -48,6 +77,20 @@ function App() {
     return <div className={cls}>{player.emoji}</div>;
   };
 
+  if (showThemeSelector) {
+    return (
+      <AppThemeSelector 
+        selectedTheme={selectedTheme}
+        onThemeChange={handleThemeChange}
+        onNext={handleThemeNext}
+      />
+    );
+  }
+
+  if (showTutorial) {
+    return <TutorialMode onComplete={handleTutorialComplete} />;
+  }
+
   if (!chess.opponent) {
     return <PlayerSelect onSelectPlayer={handleSelectPlayer} />;
   }
@@ -65,7 +108,7 @@ function App() {
             <div className="logo-sub">Легенды Казахстана</div>
           </div>
         </div>
-        <button className="btn" style={{width:'auto'}} onClick={() => chess.startGame(null)}>
+        <button className="btn" style={{width: 'auto'}} onClick={() => chess.startGame(null)}>
           ← Выбрать соперника
         </button>
       </div>
@@ -76,11 +119,17 @@ function App() {
           captured={chess.captured}
           moveHistory={chess.moveHistory}
           onNewGame={handleNewGame}
-          onAnalyze={handleAnalyze}
           gameOver={chess.gameOver}
         />
 
         <div className="board-area">
+          <HintSystem 
+            board={chess.board}
+            turn={chess.turn}
+            gameState={chess.gameState}
+            selected={chess.selected}
+            onHintUsed={() => {}}
+          />
           <div className="vs-bar">
             <div className={`vs-player ${chess.turn === 'black' && !chess.gameOver ? 'active' : ''}`}>
               {renderAvatar(chess.opponent, 'sm')}
@@ -95,12 +144,14 @@ function App() {
               <div>
                 <div className="vs-name">Вы</div>
                 <div className="vs-rating">Белые</div>
+                {chess.turn === 'white' && !chess.gameOver && (
+                  <div className="vs-timer">{formatTime(chess.moveTimer)}</div>
+                )}
               </div>
             </div>
           </div>
 
           <div style={{display:'flex'}}>
-            {/* Rank labels */}
             <div style={{display:'flex',flexDirection:'column',justifyContent:'space-around',marginRight:'2px'}}>
               <div className="coord">8</div><div className="coord">7</div><div className="coord">6</div>
               <div className="coord">5</div><div className="coord">4</div><div className="coord">3</div>
@@ -114,11 +165,9 @@ function App() {
                 lastMove={chess.lastMove}
                 onSquareClick={chess.handleSquareClick}
               />
-              {/* File labels */}
               <div style={{display:'flex',marginTop:'2px'}}>
-                <div className="coord-bottom">a</div><div className="coord-bottom">b</div>
-                <div className="coord-bottom">c</div><div className="coord-bottom">d</div>
-                <div className="coord-bottom">e</div><div className="coord-bottom">f</div>
+                <div className="coord-bottom">a</div><div className="coord-bottom">b</div><div className="coord-bottom">c</div>
+                <div className="coord-bottom">d</div><div className="coord-bottom">e</div><div className="coord-bottom">f</div>
                 <div className="coord-bottom">g</div><div className="coord-bottom">h</div>
               </div>
             </div>
@@ -143,13 +192,31 @@ function App() {
         </div>
       </div>
 
-      {showAnalysis && (
-        <AnalysisModal 
-          opponent={chess.opponent}
-          moveHistory={chess.moveHistory}
+      {chess.opponent && (
+        <SoundManager 
+          lastMove={chess.lastMove}
+          turn={chess.turn}
           gameOver={chess.gameOver}
-          onClose={handleCloseAnalysis}
+        />
+      )}
+      
+      {chess.opponent && (
+        <OpponentComments 
+          opponent={chess.opponent}
+          lastMove={chess.lastMove}
+          board={chess.board}
+          turn={chess.turn}
+          gameState={chess.gameState}
+        />
+      )}
+      
+      {chess.gameOver && (
+        <GameResult 
+          gameOver={chess.gameOver}
+          opponent={chess.opponent}
+          duration={getGameDuration()}
           onNewGame={handleNewGame}
+          onSelectOpponent={handleSelectOpponent}
         />
       )}
     </div>

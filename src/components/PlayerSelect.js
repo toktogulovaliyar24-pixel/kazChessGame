@@ -1,7 +1,9 @@
 import React from 'react';
 import { PLAYERS } from '../hooks/useChess';
+import AIAvatar from './AIAvatar';
 
 function PlayerSelect({ onSelectPlayer }) {
+
   const getDifficultyLevel = (depth) => {
     if (depth <= 2) return { level: 1, label: '★ Средний' };
     if (depth <= 3) return { level: 2, label: '★★ Сложный' };
@@ -9,19 +11,7 @@ function PlayerSelect({ onSelectPlayer }) {
   };
 
   const renderAvatar = (player) => {
-    if (player.photo) {
-      return (
-        <img 
-          src={player.photo} 
-          alt={player.name} 
-          onError={(e) => {
-            e.target.style.display = 'none';
-            e.target.parentNode.textContent = player.emoji;
-          }}
-        />
-      );
-    }
-    return player.emoji;
+    return <AIAvatar playerId={player.id} size={80} className="player-avatar-svg" />;
   };
 
   return (
@@ -43,6 +33,7 @@ function PlayerSelect({ onSelectPlayer }) {
         <div className="ornament">✦ ✦ ✦</div>
         <h1 className="select-title">Выбери <span className="gold">соперника</span></h1>
         <p className="select-sub">Каждый гроссмейстер — уникальный стиль и настоящая история</p>
+        
         <div className="players-grid">
           {PLAYERS.map(player => {
             const difficulty = getDifficultyLevel(player.depth);
